@@ -8,6 +8,45 @@ POINTS=[10,15,30,60,85,100]
 TIERS=['Plankton','Too Clever','Schooler','Rare','Deep Cut','One in a Krillion']
 def norm(s):
     return re.sub(r'[^a-z0-9+#]','',unicodedata.normalize('NFKD',s.lower()))
+def word_forms(s):
+    words=s.strip().split()
+    if not words: return []
+    last=words[-1].lower()
+    if len(last)<3: return []
+    irregular={'mouse':'mice','goose':'geese','tooth':'teeth','foot':'feet','person':'people','child':'children','leaf':'leaves','wolf':'wolves','knife':'knives','shelf':'shelves','fish':'fish','deer':'deer','sheep':'sheep','man':'men','woman':'women'}
+    reverse={v:k for k,v in irregular.items()}
+    if last in irregular: forms=[irregular[last]]
+    elif last in reverse: forms=[reverse[last]]
+    elif last.endswith('ies') and len(last)>4: forms=[last[:-3]+'y']
+    elif last.endswith(('ches','shes','xes','zes','sses')): forms=[last[:-2]]
+    elif last.endswith('s') and not last.endswith(('ss','us','is')): forms=[last[:-1]]
+    elif last.endswith('y') and last[-2] not in 'aeiou': forms=[last[:-1]+'ies']
+    elif last.endswith(('ch','sh','x','z','ss')): forms=[last+'es']
+    else: forms=[last+'s']
+    return [' '.join(words[:-1]+[v]) for v in forms]
+def add_variants(prompt,bank):
+    lower=prompt.lower()
+    ordinary=any(t in lower for t in ('animal','fruit','vegetable','utensil','instrument','topping','filling','flavor','flower','bread','cheese','type of tree','type of hat','bone','organ','dog breed','shark','penguin','bird','thing','something','item','tool','material','piece of computer hardware','cloud'))
+    for _,(tier,canonical) in list(bank.items()):
+        variants=[]
+        if ordinary:
+            variants+=word_forms(canonical)
+            variants.extend(('a '+canonical,'an '+canonical,'the '+canonical))
+        if any(t in lower for t in ('film','movie','game','play.','character')):
+            variants.append(canonical[4:] if canonical.lower().startswith('the ') else 'The '+canonical)
+        if 'species of penguin' in lower or 'type of shark' in lower:
+            suffix=' penguin' if 'penguin' in lower else ' shark'
+            variants.append(canonical[:-len(suffix)] if canonical.lower().endswith(suffix) else canonical+suffix)
+        if 'type of tree' in lower or 'type of cheese' in lower or 'type of bread' in lower:
+            suffix=' tree' if 'tree' in lower else ' cheese' if 'cheese' in lower else ' bread'
+            variants.append(canonical[:-len(suffix)] if canonical.lower().endswith(suffix) else canonical+suffix)
+        if 'ice cream flavor' in lower:
+            variants.extend((canonical+' ice cream',canonical+' flavored ice cream'))
+        if 'dog breed' in lower: variants.append(canonical+' dog')
+        if any(t in lower for t in ('nba team','nfl team','major league baseball team')): variants.append('The '+canonical)
+        for alias in variants:
+            n=norm(alias)
+            if n: bank.setdefault(n,(tier,canonical))
 QUESTIONS=[]
 for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
     if not line.strip(): continue
@@ -15,8 +54,8 @@ for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
     bank={}; examples=[]
     for tier,group in enumerate(groups):
         for word in group.split(','):
-            aliases=word.split('='); canonical=aliases[0]
-            for alias in aliases: bank[norm(alias)]=(tier,canonical)
+            aliases=[a.strip() for a in word.split('=') if a.strip()]; canonical=aliases[0]
+            for alias in aliases: bank.setdefault(norm(alias),(tier,canonical))
             if tier==5: examples.append(canonical)
     if prompt=='Name a US national park.':
         for tier, canonical in list(bank.values()):
@@ -24,6 +63,7 @@ for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
                 bank[norm(alias)]=(tier,canonical)
         for alias, canonical in {'National Park of American Samoa':'American Samoa','Mt Rainier':'Mount Rainier','Smoky Mountains':'Great Smoky Mountains','Great Smokies':'Great Smoky Mountains','Black Canyon':'Black Canyon of the Gunnison','Wrangell Saint Elias':'Wrangell St Elias','Redwood National and State Parks':'Redwood','Hawaii Volcanoes National Park':'Hawaii Volcanoes'}.items():
             if norm(canonical) in bank: bank[norm(alias)]=bank[norm(canonical)]
+    add_variants(prompt,bank)
     QUESTIONS.append((prompt,bank,examples))
 def edit_distance(a,b):
     prev=list(range(len(b)+1)); older=None
@@ -36,26 +76,33 @@ def edit_distance(a,b):
             row.append(v)
         older,prev=prev,row
     return prev[-1]
+def phonetic(s):
+    s=re.sub(r'[^a-z]','',s)
+    if not s: return ''
+    for a,b in [('ph','f'),('ght','t'),('ck','k'),('qu','k'),('sch','sh'),('wr','r'),('kn','n')]: s=s.replace(a,b)
+    return re.sub(r'(.)\1+',r'\1',s[0]+re.sub('[aeiouyhw]','',s[1:]))
 def answer_matches(bank,answer):
     key=norm(answer)
     if key in bank:
         return dict(exact=True,canonical=bank[key][1],matches=[])
     if len(key)<3: return dict(exact=False,matches=[])
-    ranked={}
+    ranked={}; sound=phonetic(key)
     for alias, (_,canonical) in bank.items():
         # Allow only close spellings, sound-alike word forms and meaningful prefixes.
         if len(alias)<3: continue
         common=min(len(key),len(alias)); diff=abs(len(key)-len(alias))
-        prefix=alias.startswith(key) and len(key)>=4 and len(key)/len(alias)>=0.48
-        if diff>max(3,len(key)//3) and not prefix: continue
+        prefix=alias.startswith(key) and len(key)>=3
+        partial=len(key)>=5 and (key in alias or alias in key) and common/max(len(key),len(alias))>=.60
+        if diff>max(4,len(key)//2) and not prefix and not partial: continue
         ratio=SequenceMatcher(None,key,alias,autojunk=False).ratio()
-        limit=1 if common<=4 else 2 if common<=8 else 3
+        sounds=len(sound)>=2 and sound==phonetic(alias) and common>=4 and ratio>=.52
+        if not (prefix or partial or sounds or ratio>=.55): continue
+        limit=1 if common<=4 else 2 if common<=7 else 3 if common<=12 else 4
         distance=edit_distance(key,alias)
-        if not (distance<=limit and ratio>=0.60 or ratio>=0.82 or prefix):
-            continue
-        score=ratio+(.12 if prefix else 0)-.025*distance
+        if not (distance<=limit and ratio>=0.58 or ratio>=0.80 or prefix or partial or sounds): continue
+        score=ratio+(.13 if prefix else 0)+(.07 if sounds else 0)+(.04 if partial else 0)-.025*distance
         ranked[canonical]=max(score,ranked.get(canonical,-1))
-    return dict(exact=False,matches=sorted(ranked,key=lambda x:(-ranked[x],x))[:3])
+    return dict(exact=False,matches=sorted(ranked,key=lambda x:(-ranked[x],x))[:5])
 DEFAULT_SETTINGS=dict(answerTime=60,previewTime=3,roundCount=7)
 rooms={}; lock=threading.RLock()
 class Error(Exception): pass
@@ -76,10 +123,15 @@ def begin_round(r):
     deadline=time.time()+preview if preview else (time.time()+answer if answer else 0)
     r.update(phase=phase,deadline=deadline,suggestions={},votes={},result=None)
 def new_dive(r):
-    used=r.get('deck',[]); pool=[i for i in range(len(QUESTIONS)) if i not in used]
-    count=r['settings']['roundCount']
-    if len(pool)<count: pool=list(range(len(QUESTIONS)))
-    r.update(deck=random.sample(pool,count),round=0,score=0,history=[]); begin_round(r)
+    used=set(r.get('used_questions',[])); count=r['settings']['roundCount']
+    pool=[i for i in range(len(QUESTIONS)) if i not in used]
+    if len(pool)<count: used=set(); pool=list(range(len(QUESTIONS)))
+    niche=('chess opening','norse deity','natural satellite','shakespeare play','capital city in africa','noble gas','letter of the greek alphabet','constellation','dinosaur genus')
+    everyday=[i for i in pool if not any(x in QUESTIONS[i][0].lower() for x in niche)]
+    deck=random.sample(everyday,min(count,len(everyday)))
+    if len(deck)<count: deck+=random.sample([i for i in pool if i not in deck],count-len(deck))
+    random.shuffle(deck)
+    r.update(deck=deck,used_questions=list(used|set(deck)),round=0,score=0,history=[]); begin_round(r)
 def finish_round(r,answer='',reason='Skipped'):
     q=QUESTIONS[r['deck'][r['round']]]; match=q[1].get(norm(answer))
     tier=match[0] if match else -1; pts=POINTS[tier] if match else 0
@@ -161,7 +213,16 @@ class Handler(BaseHTTPRequestHandler):
         except (Error,ValueError,TypeError,KeyError) as e:status=400;result={'error':str(e)}
         b=json.dumps(result,ensure_ascii=False).encode();self.send_response(status);self.send_header('Content-Type','application/json; charset=utf-8');self.send_header('Cache-Control','no-store');self.send_header('Content-Length',str(len(b)));self.end_headers();self.wfile.write(b)
     def log_message(self,*args):pass
+def verify_bank():
+    banks={p:b for p,b,_ in QUESTIONS}
+    tests=[('Name a US national park.','olympian','Olympic',False),('Name a US national park.','Olympic National Park','Olympic',True),('Name a dog breed.','golden retriever','Golden Retriever',True),('Name a pizza topping.','mushroom','Mushrooms',True),('Name a fruit.','pomelo','Pomelo',True),('Name an NBA team.','Los Angeles Lakers','Lakers',True),('Name a country in Asia.','Kyrgystan','Kyrgyzstan',False)]
+    for prompt,value,expected,exact in tests:
+        result=answer_matches(banks[prompt],value)
+        assert (result.get('canonical')==expected if exact else expected in result['matches']), (prompt,value,result)
+    assert not answer_matches(banks['Name a US national park.'],'xyzqqq')['matches']
 if __name__=='__main__':
+    verify_bank()
+    print(f'Answer bank verified: {len(QUESTIONS)} prompts.',flush=True)
     port=int(os.environ.get('PORT','8080'));server=ThreadingHTTPServer(('0.0.0.0',port),Handler)
     print(f'Open http://localhost:{port} — keep this window open.',flush=True)
     try:

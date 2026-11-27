@@ -45,7 +45,7 @@ async function lookupAnswer(id,attempt=false){
         showAnswerMatches(id,result,attempt);return result;
     }catch(e){return null}
 }
-function queueAnswerLookup(id){clearTimeout(lookupTimers[id]);lookupSeq[id]++;$(id+'Matches')?.replaceChildren();lookupTimers[id]=setTimeout(()=>lookupAnswer(id),250)}
+function queueAnswerLookup(id){clearTimeout(lookupTimers[id]);lookupSeq[id]++;$(id+'Matches')?.replaceChildren();lookupTimers[id]=setTimeout(()=>lookupAnswer(id),160)}
 async function submitWithMatch(id,action){
     const input=$(id);if(!input||busy||state?.phase!=='answer')return;
     const value=input.value.trim(),round=state.round,room=code;if(!value)return;
