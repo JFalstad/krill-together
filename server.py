@@ -17,15 +17,30 @@ for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
             for alias in aliases: bank[norm(alias)]=(tier,canonical)
             if tier==5: examples.append(canonical)
     QUESTIONS.append((prompt,bank,examples))
+DEFAULT_SETTINGS=dict(answerTime=60,previewTime=3,roundCount=7)
 rooms={}; lock=threading.RLock()
 class Error(Exception): pass
 def require(ok,msg):
     if not ok: raise Error(msg)
+def set_settings(r, values):
+    require(isinstance(values,dict),'Invalid settings.')
+    current=r['settings'].copy()
+    for key, allowed in [('answerTime',(25,45,60,90,120,0)),('previewTime',(0,3,5,10)),('roundCount',(7,10,15,20))]:
+        value=values.get(key,current[key])
+        require(type(value) is int and value in allowed,'Invalid '+key+'.')
+        current[key]=value
+    require(current['roundCount']<=len(QUESTIONS),'Not enough categories.')
+    r['settings']=current
 def begin_round(r):
-    r.update(phase='preview',deadline=time.time()+3,suggestions={},votes={},result=None)
+    preview=r['settings']['previewTime']; answer=r['settings']['answerTime']
+    phase='preview' if preview else 'answer'
+    deadline=time.time()+preview if preview else (time.time()+answer if answer else 0)
+    r.update(phase=phase,deadline=deadline,suggestions={},votes={},result=None)
 def new_dive(r):
     used=r.get('deck',[]); pool=[i for i in range(len(QUESTIONS)) if i not in used]
-    r.update(deck=random.sample(pool,7),round=0,score=0,history=[]); begin_round(r)
+    count=r['settings']['roundCount']
+    if len(pool)<count: pool=list(range(len(QUESTIONS)))
+    r.update(deck=random.sample(pool,count),round=0,score=0,history=[]); begin_round(r)
 def finish_round(r,answer='',reason='Skipped'):
     q=QUESTIONS[r['deck'][r['round']]]; match=q[1].get(norm(answer))
     tier=match[0] if match else -1; pts=POINTS[tier] if match else 0
@@ -34,14 +49,14 @@ def finish_round(r,answer='',reason='Skipped'):
 def tick(r):
     now=time.time()
     if r['phase']=='preview' and now>=r['deadline']:
-        r['phase']='answer';r['deadline']+=45
-    if r['phase']=='answer' and now>=r['deadline']: finish_round(r,reason='Time expired')
+        r['phase']='answer';r['deadline']=r['deadline']+r['settings']['answerTime'] if r['settings']['answerTime'] else 0
+    if r['phase']=='answer' and r['deadline'] and now>=r['deadline']: finish_round(r,reason='Time expired')
 def view(r,token):
     tick(r); now=time.time(); me=r['members'][token]['id']; host=r['members'][r['host']]['id']; phase=r['phase']
     members=[dict(id=m['id'],name=m['name'],online=now-m['seen']<12) for m in r['members'].values()]
     suggestions=[dict(id=k,answer=v['answer'],author=v['author'],votes=sum(x==k for x in r['votes'].values())) for k,v in r.get('suggestions',{}).items()]
     suggestions.sort(key=lambda x:-x['votes'])
-    return dict(code=r['code'],me=me,host=host,members=members,phase=phase,round=r.get('round',0),score=r.get('score',0),remaining=max(0,r.get('deadline',0)-now),prompt=QUESTIONS[r['deck'][r['round']]][0] if phase in ('preview','answer','result') else '',suggestions=suggestions,myVote=r.get('votes',{}).get(me),result=r.get('result'),history=r.get('history',[]),questionCount=len(QUESTIONS))
+    return dict(code=r['code'],me=me,host=host,members=members,phase=phase,round=r.get('round',0),score=r.get('score',0),remaining=max(0,r.get('deadline',0)-now),prompt=QUESTIONS[r['deck'][r['round']]][0] if phase in ('preview','answer','result') else '',suggestions=suggestions,myVote=r.get('votes',{}).get(me),result=r.get('result'),history=r.get('history',[]),questionCount=len(QUESTIONS),settings=r['settings'])
 def join(r,name):
     require(len(r['members'])<24,'Room is full.');token=secrets.token_urlsafe(24);r['members'][token]=dict(id=secrets.token_hex(6),name=name,seen=time.time());return token
 def handle(d):
@@ -53,20 +68,24 @@ def handle(d):
         while True:
             code=''.join(secrets.choice('ABCDEFGHJKLMNPQRSTUVWXYZ23456789') for _ in range(6))
             if code not in rooms:break
-        r=dict(code=code,members={},phase='lobby',updated=now);rooms[code]=r;token=join(r,name);r['host']=token
+        r=dict(code=code,members={},phase='lobby',updated=now,settings=DEFAULT_SETTINGS.copy());rooms[code]=r;token=join(r,name);r['host']=token
     else:
         require(code in rooms,'Room not found. Check the code or create a new room.');r=rooms[code]
         if action=='join' and token not in r['members']:
             require(name,'Enter a display name.');token=join(r,name)
         require(isinstance(token,str) and token in r['members'],'Join the room first.');r['members'][token]['seen']=now;tick(r)
         me=r['members'][token]['id']; host=token==r['host'];phase=r['phase']
-        if action in ('start','next','skip','submit'):
+        if action in ('start','next','skip','submit','settings'):
             require(host,'Only the host can control the dive.')
-        if action=='start':
-            require(phase in ('lobby','end'),'Finish the current dive first.');new_dive(r)
+        if action=='settings':
+            require(phase in ('lobby','end'),'Settings can only change between dives.');set_settings(r,d.get('settings'))
+        elif action=='start':
+            require(phase in ('lobby','end'),'Finish the current dive first.')
+            if 'settings' in d: set_settings(r,d['settings'])
+            new_dive(r)
         elif action=='next':
             require(phase=='result','The round is not finished.')
-            if r['round']==6:r['phase']='end'
+            if r['round']==len(r['deck'])-1:r['phase']='end'
             else:r['round']+=1;begin_round(r)
         elif action=='skip':
             require(phase=='answer','Wait for the answer window.');finish_round(r)
