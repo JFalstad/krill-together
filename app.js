@@ -4,10 +4,10 @@ const colors=['#a1c4d2','#7eb1b8','#76d5c9','#a3e8a8','#c3a8ff','#ffd786'];let s
 try{session=JSON.parse(sessionStorage.getItem('krill-room')||'null')}catch(e){}
 function error(msg){$('error').textContent=msg||'';if(msg)setTimeout(()=>{if($('error').textContent===msg)$('error').textContent=''},5000)}
 async function api(action,extra={},quiet=false){if(!quiet&&busy)return;if(!quiet)busy=true;const rev=++revision;try{const res=await fetch('/api',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,code,token,...extra})});const data=await res.json();if(rev!==revision)return;if(!res.ok)throw Error(data.error||'Request failed');token=data.token;code=data.state.code;state=data.state;deadline=performance.now()+state.remaining*1000;sessionStorage.setItem('krill-room',JSON.stringify({code,token}));render();$('status').textContent='● CONNECTED';if(!quiet)error('');return true}catch(e){if(rev!==revision)return;if(!quiet)error(e.message);else{$('status').textContent='RECONNECTING…';if(e.message.includes('Room not found')||e.message.includes('Join the room')){leave();error(e.message)}}return false}finally{if(!quiet)busy=false}}
-function home(){resetDiveWorld();screenKey='';$('crew').hidden=true;$('leave').hidden=true;$('status').textContent='FREE · UNLIMITED';$('depth').textContent='0m';$('round').textContent='1 OF 7';$('maxdepth').textContent='7,000m';$('score').textContent='0';$('depthfill').style.height='0%';$('marker').style.top='0%';$('screen').innerHTML=`<div class="eyebrow">THE UNLIMITED DIVE</div><h1 class="wordmark">K R I L L</h1><div class="subtitle">T O G E T H E R</div><p class="intro">One team. Customizable dives. Think of something rare and sink deeper into the unknown.</p><div class="mode"><label for="playername">YOUR NAME</label><input id="playername" maxlength="24" placeholder="Diver name" autocomplete="nickname"><button class="primary" id="create">▼ CREATE A DIVE ▼</button><div class="joinrow"><input id="joincode" placeholder="ROOM CODE" maxlength="6" value="${esc(inviteCode.toUpperCase().slice(0,6))}"><button id="join">JOIN</button></div></div><p class="small">7 prompts · 60 seconds each by default · customizable · unlimited games</p>`;$('create').onclick=()=>api('create',{name:$('playername').value});$('join').onclick=()=>api('join',{name:$('playername').value,code:$('joincode').value,token:''});$('joincode').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});$('playername').addEventListener('keydown',e=>{if(e.key==='Enter')(inviteCode?$('join'):$('create')).click()})}
+function home(){resetDiveWorld();$('rounddots').innerHTML='';screenKey='';$('crew').hidden=true;$('leave').hidden=true;$('status').textContent='FREE · UNLIMITED';$('depth').textContent='0m';$('round').textContent='1 OF 7';$('maxdepth').textContent='7,000m';$('score').textContent='0';$('depthfill').style.height='0%';$('marker').style.top='0%';$('screen').innerHTML=`<div class="eyebrow">THE UNLIMITED DIVE</div><h1 class="wordmark">K R I L L</h1><div class="subtitle">T O G E T H E R</div><p class="intro">One team. Customizable dives. Think of something rare and sink deeper into the unknown.</p><div class="mode"><label for="playername">YOUR NAME</label><input id="playername" maxlength="24" placeholder="Diver name" autocomplete="nickname"><button class="primary" id="create">▼ CREATE A DIVE ▼</button><div class="joinrow"><input id="joincode" placeholder="ROOM CODE" maxlength="6" value="${esc(inviteCode.toUpperCase().slice(0,6))}"><button id="join">JOIN</button></div></div><p class="small">7 prompts · 60 seconds each by default · customizable · unlimited games</p>`;$('create').onclick=()=>api('create',{name:$('playername').value});$('join').onclick=()=>api('join',{name:$('playername').value,code:$('joincode').value,token:''});$('joincode').addEventListener('keydown',e=>{if(e.key==='Enter')$('join').click()});$('playername').addEventListener('keydown',e=>{if(e.key==='Enter')(inviteCode?$('join'):$('create')).click()})}
 function leave(){revision++;state=null;token='';code='';sessionStorage.removeItem('krill-room');history.replaceState(null,'',location.pathname);home()}
 $('leave').onclick=leave;
-function render(){if(!state)return;const s=state,host=s.me===s.host;$('crew').hidden=false;$('leave').hidden=false;updateDiveWorld(s);$('round').textContent=(s.round+1)+' OF '+s.settings.roundCount;$('maxdepth').textContent=(s.settings.roundCount*1000).toLocaleString()+'m';
+function render(){if(!state)return;const s=state,host=s.me===s.host;$('crew').hidden=false;$('leave').hidden=false;updateDiveWorld(s);$('round').textContent=(s.round+1)+' OF '+s.settings.roundCount;renderRoundDots(s);$('maxdepth').textContent=(s.settings.roundCount*1000).toLocaleString()+'m';
 const key=[s.phase,s.round,s.host,s.history.length,s.settings.answerTime,s.settings.previewTime,s.settings.roundCount].join('|');if(key!==screenKey){screenKey=key;renderScreen(s,host)}renderCrew(s,host);updateClock()}
 function settingsMenu(s,host){const v=s.settings;const options=(values,current,label)=>values.map(n=>`<option value="${n}" ${n===current?'selected':''}>${label(n)}</option>`).join('');if(!host)return `<p class="small">${v.answerTime?v.answerTime+'s':'Unlimited'} answer time · ${v.previewTime}s preview · ${v.roundCount} prompts</p>`;return `<div class="gamesettings"><div class="eyebrow">DIVE SETTINGS · HOST ONLY</div><label for="answerTime">ANSWER TIME</label><select id="answerTime">${options([25,45,60,90,120,0],v.answerTime,n=>n?n+' seconds':'Unlimited')}</select><label for="previewTime">QUESTION PREVIEW</label><select id="previewTime">${options([0,3,5,10],v.previewTime,n=>n?n+' seconds':'No preview')}</select><label for="roundCount">QUESTIONS PER GAME</label><select id="roundCount">${options([7,10,15,20],v.roundCount,n=>n+' questions')}</select><button id="saveSettings" class="outline" type="button">Save settings</button><p class="small">Changes apply to the next dive and sync to your crew.</p></div>`}
 function readSettings(){return {answerTime:Number($('answerTime').value),previewTime:Number($('previewTime').value),roundCount:Number($('roundCount').value)}}
@@ -29,12 +29,13 @@ const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
 const oceanEl=$('ocean'),veil=$('diveveil');
 let world={room:'',target:0,depth:0,start:0,started:0,duration:0,max:7000,history:0,phase:'home',moving:false,lastFrame:0};
 const seaZones=[
-  [0,[27,112,145],[11,53,86],'SUNLIGHT ZONE'],
-  [200,[13,75,110],[7,29,65],'TWILIGHT ZONE'],
-  [1000,[13,40,79],[4,16,43],'MIDNIGHT ZONE'],
-  [4000,[13,21,48],[3,8,25],'ABYSSAL ZONE'],
-  [6000,[10,12,31],[2,4,17],'HADAL ZONE']
+  [0,[15,39,57],[4,9,21],'SUNLIGHT ZONE'],
+  [200,[12,30,49],[3,7,19],'TWILIGHT ZONE'],
+  [1000,[10,21,42],[3,5,15],'MIDNIGHT ZONE'],
+  [4000,[12,16,35],[3,4,12],'ABYSSAL ZONE'],
+  [6000,[14,10,28],[2,3,10],'HADAL ZONE']
 ];
+function renderRoundDots(s){const el=$('rounddots');const markup=Array.from({length:s.settings.roundCount},(_,i)=>{const r=s.history[i],c=r?(colors[r.tier]||'#77818a'):i===s.round?'#ff5b93':'#0a1524';return '<i style="--dot:'+c+'"></i>'}).join('');if(el.innerHTML!==markup)el.innerHTML=markup}
 const rand=n=>{const x=Math.sin(n*127.1+311.7)*43758.5453;return x-Math.floor(x)};
 const clamp=(n,a,b)=>Math.min(b,Math.max(a,n));
 const lerp=(a,b,t)=>a+(b-a)*t;
@@ -42,8 +43,8 @@ const mix=(a,b,t)=>a.map((v,i)=>Math.round(lerp(v,b[i],t)));
 const rgb=a=>'rgb('+a.join(',')+')';
 function zoneAt(d){let i=0;while(i+1<seaZones.length&&d>=seaZones[i+1][0])i++;return seaZones[i]}
 function waterAt(d){let i=0;while(i+1<seaZones.length&&d>=seaZones[i+1][0])i++;const a=seaZones[i],b=seaZones[Math.min(i+1,seaZones.length-1)],t=a===b?0:clamp((d-a[0])/(b[0]-a[0]),0,1);return [mix(a[1],b[1],t),mix(a[2],b[2],t)]}
-function setDepthReadout(d){const meters=Math.round(d),pct=clamp(d/world.max*100,0,100);$('depth').textContent=meters.toLocaleString()+'m';$('score').textContent=Math.round(d/10);$('depthfill').style.height=pct+'%';$('marker').style.top=pct+'%';$('divezone').textContent=zoneAt(meters)[3]+'  ·  '+meters.toLocaleString()+'m'}
-function stopDive(){world.moving=false;world.depth=world.target;oceanEl.classList.remove('diving');veil.classList.remove('visible');setDepthReadout(world.depth)}
+function setDepthReadout(d){const meters=Math.round(d),pct=clamp(d/world.max*100,0,100);$('depth').textContent=meters.toLocaleString()+'m';$('score').textContent=Math.round(d/10);$('depthfill').style.height=pct+'%';$('marker').style.top=pct+'%';$('divezone').textContent=zoneAt(meters)[3]+'  ·  '+meters.toLocaleString()+'m';$('zonecaption').textContent=(meters===0?'SURFACE':zoneAt(meters)[3])}
+function stopDive(){world.moving=false;world.depth=world.target;oceanEl.classList.remove('diving','jackpot');veil.classList.remove('visible');setDepthReadout(world.depth)}
 function resetDiveWorld(){world={room:'',target:0,depth:0,start:0,started:0,duration:0,max:7000,history:0,phase:'home',moving:false,lastFrame:0};stopDive()}
 function updateDiveWorld(s){
   const target=s.score*10, same=world.room===s.code, added=s.history.length>world.history, newGame=s.history.length<world.history||target<world.target;
@@ -52,7 +53,7 @@ function updateDiveWorld(s){
   else if(added&&s.phase==='result'&&target>world.target){
     world.start=world.depth;world.target=target;
     if(reducedMotion.matches){stopDive()}else{
-      world.started=performance.now();world.duration=1300+Math.min(1500,(target-world.start)*1.5);world.moving=true;
+      world.started=performance.now();world.duration=1200+Math.min(2600,(target-world.start)*2.3);world.moving=true;world.tier=s.result.tier;world.goldUntil=world.tier===5?world.started+world.duration+900:0;oceanEl.classList.toggle('jackpot',world.tier===5);
       $('divegain').textContent='↓ '+(target-world.start).toLocaleString()+' m';
       $('divebadge').textContent=s.result.label.toUpperCase()+'   +'+s.result.points;
       $('divebadge').style.color=colors[s.result.tier]||'#edf5ee';
@@ -65,15 +66,17 @@ function updateDiveWorld(s){
 }
 function pixelKrill(x,y,scale,tilt,t){
   ctx.save();ctx.translate(Math.round(x),Math.round(y));ctx.rotate(tilt);ctx.scale(scale,scale);
-  const rect=(x,y,w,h,c)=>{ctx.fillStyle=c;ctx.fillRect(x,y,w,h)};
-  // Original pixel-drawn pink krill, with segmented abdomen, swimmerets and antennae.
-  const bob=Math.sin(t*0.012)*1.1;ctx.translate(0,bob);
-  rect(-16,-8,12,15,'#a83f69');rect(-18,-5,16,10,'#d25e81');rect(-13,-10,14,4,'#f69aae');
-  rect(-14,-7,13,12,'#f784a1');rect(-14,-7,9,3,'#ffc3c5');rect(-17,-5,3,4,'#ffacb5');rect(-15,-7,4,4,'#ffe5d6');rect(-15,-6,2,3,'#292b45');
-  for(let i=0;i<5;i++){let xx=-1+i*4,yy=-6+i*1.4;rect(xx,yy,5,8-i*.5,i%2?'#e77391':'#f992a6');rect(xx,yy,1,7-i*.5,'#b9577e');rect(xx+1,yy,3,1,'#ffc3bb')}
-  rect(18,0,5,4,'#d85d85');rect(21,-3,4,3,'#ee8ba0');rect(22,3,5,3,'#ee8ba0');rect(25,2,2,2,'#ba547c');
-  ctx.strokeStyle='#ffb6bc';ctx.lineWidth=.8;ctx.beginPath();ctx.moveTo(-16,-6);ctx.quadraticCurveTo(-28,-18+Math.sin(t*.004)*2,-38,-10);ctx.moveTo(-16,-4);ctx.quadraticCurveTo(-30,-8,-37,0);ctx.stroke();
-  for(let i=0;i<6;i++){const xx=-10+i*4,yy=5+i*.45;ctx.strokeStyle=i%2?'#ffb2ac':'#da7596';ctx.beginPath();ctx.moveTo(xx,yy);ctx.lineTo(xx-3+Math.sin(t*.015+i)*2,yy+5);ctx.lineTo(xx-6+Math.sin(t*.015+i)*2,yy+7);ctx.stroke()}
+  const gold=(world.goldUntil||0)>t, palette=gold?['#743b20','#b86f28','#e7a72e','#ffdb65','#fff1b0']:['#641a45','#a62b63','#ed477b','#ff729a','#ffb1bc'];
+  const glow=ctx.createRadialGradient(0,1,2,0,1,20);glow.addColorStop(0,gold?'#ffc84644':'#ff376b40');glow.addColorStop(1,'#00000000');ctx.fillStyle=glow;ctx.fillRect(-20,-19,40,40);
+  const r=(x,y,w,h,c)=>{ctx.fillStyle=palette[c];ctx.fillRect(Math.round(x),Math.round(y),w,h)};
+  // Original hand-built pixel sprite: tucked shrimp abdomen, visible legs and long antennae.
+  r(-9,-7,12,10,0);r(-8,-8,9,10,2);r(-7,-8,7,2,3);r(-9,-5,3,4,3);r(-10,-5,2,2,4);
+  ctx.fillStyle='#100d25';ctx.fillRect(-8,-5,2,2);ctx.fillStyle='#fff1de';ctx.fillRect(-8,-5,1,1);
+  const segments=[[1,-6,6,7],[5,-3,5,7],[7,2,5,6],[5,7,5,5],[1,10,6,4],[-3,9,5,4]];
+  segments.forEach(([x,y,w,h],i)=>{r(x,y,w,h,1);r(x,y,w-1,h-2,i%2?2:3);r(x,y,2,h-2,3);r(x+1,y,2,1,4)});
+  r(-6,7,5,4,2);r(-9,5,5,3,3);r(-8,10,4,2,1);
+  for(let j=0;j<5;j++){const xx=-5+j*2,yy=1+j*.5,dy=Math.round(Math.sin(t*.018+j)*1.2);r(xx-1,yy,1,3,3);r(xx-3,yy+2+dy,3,1,2);r(xx-4,yy+3+dy,1,2,1)}
+  ctx.strokeStyle=palette[3];ctx.lineWidth=.65;ctx.beginPath();ctx.moveTo(-8,-6);ctx.quadraticCurveTo(-15,-18,-3,-19+Math.sin(t*.006)*1.4);ctx.quadraticCurveTo(2,-19,7,-15);ctx.moveTo(-8,-5);ctx.quadraticCurveTo(-18,-13,-11,-15);ctx.quadraticCurveTo(-6,-19,-1,-15);ctx.stroke();
   ctx.restore();
 }
 function drawFish(x,y,s,dir,d,seed){
@@ -88,34 +91,47 @@ function drawJelly(x,y,s,t,d){
 }
 function drawDive(t){
   if(!ctx)return;
-  const w=Math.max(1,Math.round(oceanEl.clientWidth/2.4)),h=Math.max(1,Math.round(oceanEl.clientHeight/2.4));
+  const w=Math.max(1,Math.round(oceanEl.clientWidth/1.8)),h=Math.max(1,Math.round(oceanEl.clientHeight/1.8));
   if(diveCanvas.width!==w||diveCanvas.height!==h){diveCanvas.width=w;diveCanvas.height=h}
   ctx.imageSmoothingEnabled=false;
-  if(world.moving){const u=clamp((t-world.started)/world.duration,0,1);const eased=u*u*(3-2*u);world.depth=lerp(world.start,world.target,eased);setDepthReadout(world.depth);if(u>=1)stopDive()}
+  if(world.moving){const u=clamp((t-world.started)/world.duration,0,1);world.progress=u;const eased=u<.25?2.8*u*u:u>.78?1-Math.pow(1-u,2)*2.6:.175+(u-.25)*(.825-.175)/.53;world.depth=lerp(world.start,world.target,clamp(eased,0,1));setDepthReadout(world.depth);if(u>=1)stopDive()}
   const d=world.depth, [top,bottom]=waterAt(d),g=ctx.createLinearGradient(0,0,0,h);g.addColorStop(0,rgb(top));g.addColorStop(1,rgb(bottom));ctx.fillStyle=g;ctx.fillRect(0,0,w,h);
-  const camera=d*.55,now=reducedMotion.matches?0:t;
-  if(d<500){ctx.save();ctx.globalAlpha=.1*(1-d/500);ctx.fillStyle='#c2f6ec';for(let i=0;i<6;i++){ctx.beginPath();ctx.moveTo(w*.45+i*8,0);ctx.lineTo(w*.05+i*w*.18,h);ctx.lineTo(w*.13+i*w*.18,h);ctx.closePath();ctx.fill()}ctx.restore()}
+  const camera=d*.62,now=reducedMotion.matches?0:t;
+  if(d<500){ctx.save();ctx.globalAlpha=.023*(1-d/500);ctx.fillStyle='#c2f6ec';for(let i=0;i<6;i++){ctx.beginPath();ctx.moveTo(w*.45+i*8,0);ctx.lineTo(w*.05+i*w*.18,h);ctx.lineTo(w*.13+i*w*.18,h);ctx.closePath();ctx.fill()}ctx.restore()}
   // Far and near marine snow move at different speeds as the krill descends.
   for(let layer=0;layer<2;layer++){
     const cell=layer?23:37,scroll=camera*(layer?1.2:.6),first=Math.floor(scroll/cell)-1,count=Math.ceil(h/cell)+3;
     ctx.fillStyle=d>1000?'#b4c7e3':'#c0e4de';
-    for(let row=first;row<first+count;row++)for(let col=0;col<Math.ceil(w/cell);col++){const seed=row*71+col*19+layer*333,x=col*cell+rand(seed)*cell,y=row*cell-scroll+rand(seed+1)*cell;ctx.globalAlpha=(layer?.14:.08)+rand(seed+2)*.23;let px=(x+Math.sin(now*.0004+seed)*2+w)%w;ctx.fillRect(Math.floor(px),Math.floor(y),layer&&rand(seed+3)>.78?2:1,1)}
+    for(let row=first;row<first+count;row++)for(let col=0;col<Math.ceil(w/cell);col++){const seed=row*71+col*19+layer*333,x=col*cell+rand(seed)*cell,y=row*cell-scroll+rand(seed+1)*cell;ctx.globalAlpha=(layer?.08:.035)+rand(seed+2)*.13;let px=(x+Math.sin(now*.0004+seed)*2+w)%w;ctx.fillRect(Math.floor(px),Math.floor(y),layer&&rand(seed+3)>.78?2:1,1)}
   }
   ctx.globalAlpha=1;
   // Schools, solitary fish and drifting jellyfish occupy fixed depths in the scrolling world.
-  const band=84,first=Math.floor(camera/band)-1,count=Math.ceil(h/band)+3;
+  const band=155,first=Math.floor(camera/band)-1,count=Math.ceil(h/band)+3;
   for(let row=first;row<first+count;row++){
     let yy=row*band-camera+rand(row+71)*band,xx=rand(row+51)*w,seed=row+1703,dir=rand(seed)>.5?1:-1;
     xx=((xx+dir*now*.006)%(w+40)+w+40)%(w+40)-20;
     if(rand(seed+4)>.55){drawJelly(xx,yy,1+rand(seed+7)*.8,now,d)}else{for(let j=0;j<(d<1000?3:1);j++)drawFish(xx+j*12*dir,yy+j*5,0.7+rand(seed+j)*.7,dir,d,seed+j)}
   }
-  if(d<80){ctx.globalAlpha=.45;ctx.fillStyle='#83d9df';const sy=6-camera;for(let i=0;i<w;i+=3)ctx.fillRect(i,Math.floor(sy+Math.sin(i*.09+now*.001)*2),3,2);ctx.globalAlpha=1}
-  // During a descent the krill stays in the camera's focus; when idle it rests at the right.
-  if(world.phase!=='home'&&world.phase!=='lobby'){
-    const x=world.moving?w*.5:w*.81,y=world.moving?h*.48:Math.min(h*.73,h-33);
-    if(world.moving){for(let j=0;j<20;j++){const p=((now-world.started)*.07+j*13)%100;ctx.globalAlpha=(1-p/100)*.4;ctx.fillStyle='#d0eff0';ctx.fillRect(Math.round(x+(rand(j+91)-.5)*36),Math.round(y-8-p*.72),1+(j%3===0),3)}ctx.globalAlpha=1}
-    pixelKrill(x,y,world.moving?1.6:1.1,world.moving?-.65:-.1,now);
-  }else{pixelKrill(w*.82,h*.77,1,-.1,now)}
+  if(d<12){ctx.globalAlpha=.10;ctx.fillStyle='#83d9df';const sy=6-camera;for(let i=0;i<w;i+=3)ctx.fillRect(i,Math.floor(sy+Math.sin(i*.09+now*.001)*2),3,2);ctx.globalAlpha=1}
+  // World-space depth markings slide upwards past the swimmer.
+  ctx.save();ctx.font='7px monospace';ctx.textAlign='right';ctx.textBaseline='middle';
+  const mPerPx=2.4, rulerOrigin=d-h*.23*mPerPx, firstTick=Math.ceil(rulerOrigin/50)*50;
+  for(let meters=firstTick;meters<=rulerOrigin+h*mPerPx;meters+=50){
+    if(meters<0)continue;const yy=(meters-rulerOrigin)/mPerPx,major=meters%200===0;
+    ctx.globalAlpha=major?.42:.16;ctx.fillStyle='#77b9ce';ctx.fillRect(w-(major?11:6),Math.round(yy),major?10:5,1);
+    if(major){ctx.globalAlpha=.42;ctx.fillText('-'+meters+'m',w-15,yy)}
+  }
+  ctx.restore();
+  const x=Math.max(22,w*.061), p=world.moving?clamp(world.progress||0,0,1):0;
+  const y=h*.23+(world.moving?Math.sin(p*Math.PI)*Math.min(40,h*.12):Math.sin(now*.002)*2);
+  if(world.moving){
+    const power=(world.target-world.start)/1000;
+    for(let j=0;j<32;j++){const v=((now-world.started)*(.035+power*.045)+j*19)%120;ctx.globalAlpha=(1-v/120)*(.15+power*.35);ctx.fillStyle=world.tier===5?'#ffe18b':'#8dd3de';ctx.fillRect(Math.round(x+(rand(j+91)-.5)*28),Math.round(y-v*.85),j%7===0?2:1,2+Math.round(power*4))}
+    ctx.globalAlpha=1;
+    if(world.tier>=3){const c=world.tier===5?'255,207,91':'111,217,243';ctx.save();ctx.strokeStyle='rgba('+c+','+(1-p)*.22+')';ctx.lineWidth=1;for(let i=0;i<3;i++){let u=(p+i*.25)%1;ctx.beginPath();ctx.ellipse(x,y,8+u*25,4+u*10,0,0,Math.PI*2);ctx.stroke()}ctx.restore()}
+  }
+  pixelKrill(x,y,1.13,world.moving?Math.sin(p*Math.PI)*.65:.03,now);
+  if((world.goldUntil||0)>now){for(let j=0;j<12;j++){let angle=j*2.4+now*.001,r=12+rand(j+6)*19;ctx.globalAlpha=.35+.4*Math.abs(Math.sin(now*.008+j));ctx.fillStyle='#ffdb7d';const xx=Math.round(x+Math.cos(angle)*r),yy=Math.round(y+Math.sin(angle)*r);ctx.fillRect(xx-2,yy,5,1);ctx.fillRect(xx,yy-2,1,5)}ctx.globalAlpha=1}
   requestAnimationFrame(drawDive);
 }
 requestAnimationFrame(drawDive);

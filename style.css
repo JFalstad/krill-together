@@ -21,3 +21,35 @@
 .ocean.diving .screen{opacity:0;transform:translateY(-14px);pointer-events:none}
 .ocean.diving .screen button{visibility:hidden}
 @media(prefers-reduced-motion:reduce){#diveveil{display:none}.ocean.diving .screen{opacity:1;transform:none;pointer-events:auto}.ocean.diving .screen button{visibility:visible}}
+
+/* Dark arcade-style dive presentation, original pixel sprite and scrolling ruler. */
+.ocean{background:#050d19!important;border-color:#243b51}
+.ocean .hud{padding:20px 13%;font-family:monospace;letter-spacing:2px}
+.ocean .hud>div:first-child,.ocean .hud>div:last-child{padding:9px 13px;min-width:76px;border:1px solid #29415a;background:#0b172a;box-shadow:inset 0 0 0 2px #080f20}
+.ocean .hud>div:first-child strong{color:#71cde2}
+.ocean .hud>div:last-child strong{color:#ff659a}
+.ocean .hud strong{font:700 21px monospace}
+#rounddots{position:absolute;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:3px;z-index:6;max-width:44%;flex-wrap:wrap;justify-content:center}
+#rounddots i{display:block;width:8px;height:8px;border:1px solid #344b65;background:var(--dot)}
+.ocean .hud>div:nth-child(2){padding-top:12px}
+.ocean .depthscale{display:none}
+#zonecaption{position:absolute;bottom:44px;left:0;right:0;z-index:3;text-align:center;font:10px monospace;letter-spacing:3px;color:#88a6bc;pointer-events:none}
+.ocean .screen{font-family:monospace}
+.ocean .prompt{font:700 clamp(20px,3.1vw,32px)/1.45 monospace;letter-spacing:.04em;text-shadow:1px 1px #070e1b,0 0 9px #c4e3f11c;background:#101e30c9;border:1px solid #355970;box-shadow:inset 0 0 0 2px #0b1524;padding:18px 19px}
+.ocean .eyebrow{color:#f67da4}
+.ocean .clock,.ocean .resultscore{font-family:monospace}
+.ocean .clock{color:#91dbe9;font-size:40px}
+.ocean .wordmark{font:900 clamp(29px,5vw,58px) monospace;letter-spacing:.09em;text-shadow:3px 1px #e85b92,-2px -1px #55cbd9,0 0 22px #8ed9e444}
+.ocean button.primary{background:#102237;border:2px solid #62c3d8;box-shadow:inset 0 0 0 3px #0a1626;color:#e8f3f9;letter-spacing:2px;font-family:monospace}
+.ocean .answerrow button{background:#f9689a;border-color:#ff8eb2;color:#191020;font-family:monospace}
+.ocean .answerrow input{background:#0b1525;border-color:#53acc4;font-family:monospace}
+.ocean .timertrack div{background:#63cddd}
+#diveveil{background:transparent;transition:opacity .18s}
+.dive-label{top:32%}
+#divegain{color:#c0eaf2;letter-spacing:3px}
+#divebadge{top:58%;font-size:clamp(14px,2.6vw,21px)}
+.ocean.diving .screen{opacity:0;transform:translateY(-25px)}
+.ocean.jackpot #divegain{color:#ffe19a;text-shadow:0 0 14px #ffd56e99}
+.ocean.jackpot #diveveil{box-shadow:inset 0 0 55px #ffc25a18}
+@media(max-width:600px){.ocean .hud{padding:22px 10%}.ocean .hud>div:first-child,.ocean .hud>div:last-child{min-width:55px;padding:7px}.ocean .hud strong{font-size:16px}.ocean .screen{padding-left:35px;padding-right:35px}#rounddots{max-width:38%;gap:2px}#rounddots i{width:5px;height:5px}}
+@media(prefers-reduced-motion:reduce){.ocean.diving .screen{opacity:1;transform:none}}
