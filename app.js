@@ -30,8 +30,8 @@ function showAnswerMatches(id,result,attempt=false){
         if(attempt){const msg=document.createElement('p');msg.textContent='Not in the answer bank. Try another answer.';box.append(msg)}
         return;
     }
-    const label=document.createElement('div');label.className='match-label';label.textContent='Did you mean…?';box.append(label);
-    for(const answer of result.matches){const b=document.createElement('button');b.type='button';b.className='match-option';b.textContent=answer;
+    const label=document.createElement('div');label.className='match-label';label.textContent='DID YOU MEAN?';box.append(label);
+    for(const answer of result.matches){const b=document.createElement('button');b.type='button';b.className='match-option';b.textContent='↳ '+answer;
         b.onclick=()=>{if(state?.phase!=='answer'||!$(id))return;$(id).value=answer;box.replaceChildren();$(id).focus()};
         box.append(b)}
 }
