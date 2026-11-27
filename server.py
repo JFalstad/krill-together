@@ -34,7 +34,7 @@ def finish_round(r,answer='',reason='Skipped'):
 def tick(r):
     now=time.time()
     if r['phase']=='preview' and now>=r['deadline']:
-        r['phase']='answer';r['deadline']+=25
+        r['phase']='answer';r['deadline']+=45
     if r['phase']=='answer' and now>=r['deadline']: finish_round(r,reason='Time expired')
 def view(r,token):
     tick(r); now=time.time(); me=r['members'][token]['id']; host=r['members'][r['host']]['id']; phase=r['phase']
