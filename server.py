@@ -1,4 +1,5 @@
 import json, os, random, re, secrets, socket, threading, time, unicodedata, webbrowser
+from difflib import SequenceMatcher
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse, parse_qs
@@ -9,6 +10,7 @@ def norm(s):
     return re.sub(r'[^a-z0-9+#]','',unicodedata.normalize('NFKD',s.lower()))
 QUESTIONS=[]
 for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
+    if not line.strip(): continue
     prompt,*groups=line.split('|'); assert len(groups)==6,prompt
     bank={}; examples=[]
     for tier,group in enumerate(groups):
@@ -16,7 +18,44 @@ for line in (ROOT/'questions.txt').read_text(encoding='utf-8').splitlines():
             aliases=word.split('='); canonical=aliases[0]
             for alias in aliases: bank[norm(alias)]=(tier,canonical)
             if tier==5: examples.append(canonical)
+    if prompt=='Name a US national park.':
+        for tier, canonical in list(bank.values()):
+            for alias in (canonical+' National Park',canonical+' National Park and Preserve',canonical+' NP'):
+                bank[norm(alias)]=(tier,canonical)
+        for alias, canonical in {'National Park of American Samoa':'American Samoa','Mt Rainier':'Mount Rainier','Smoky Mountains':'Great Smoky Mountains','Great Smokies':'Great Smoky Mountains','Black Canyon':'Black Canyon of the Gunnison','Wrangell Saint Elias':'Wrangell St Elias','Redwood National and State Parks':'Redwood','Hawaii Volcanoes National Park':'Hawaii Volcanoes'}.items():
+            if norm(canonical) in bank: bank[norm(alias)]=bank[norm(canonical)]
     QUESTIONS.append((prompt,bank,examples))
+def edit_distance(a,b):
+    prev=list(range(len(b)+1)); older=None
+    for i,x in enumerate(a,1):
+        row=[i]
+        for j,y in enumerate(b,1):
+            v=min(row[-1]+1,prev[j]+1,prev[j-1]+(x!=y))
+            if older is not None and j>1 and x==b[j-2] and a[i-2]==y:
+                v=min(v,older[j-2]+1)
+            row.append(v)
+        older,prev=prev,row
+    return prev[-1]
+def answer_matches(bank,answer):
+    key=norm(answer)
+    if key in bank:
+        return dict(exact=True,canonical=bank[key][1],matches=[])
+    if len(key)<3: return dict(exact=False,matches=[])
+    ranked={}
+    for alias, (_,canonical) in bank.items():
+        # Allow only close spellings, sound-alike word forms and meaningful prefixes.
+        if len(alias)<3: continue
+        common=min(len(key),len(alias)); diff=abs(len(key)-len(alias))
+        prefix=alias.startswith(key) and len(key)>=4 and len(key)/len(alias)>=0.48
+        if diff>max(3,len(key)//3) and not prefix: continue
+        ratio=SequenceMatcher(None,key,alias,autojunk=False).ratio()
+        limit=1 if common<=4 else 2 if common<=8 else 3
+        distance=edit_distance(key,alias)
+        if not (distance<=limit and ratio>=0.60 or ratio>=0.82 or prefix):
+            continue
+        score=ratio+(.12 if prefix else 0)-.025*distance
+        ranked[canonical]=max(score,ranked.get(canonical,-1))
+    return dict(exact=False,matches=sorted(ranked,key=lambda x:(-ranked[x],x))[:3])
 DEFAULT_SETTINGS=dict(answerTime=60,previewTime=3,roundCount=7)
 rooms={}; lock=threading.RLock()
 class Error(Exception): pass
@@ -77,6 +116,10 @@ def handle(d):
         me=r['members'][token]['id']; host=token==r['host'];phase=r['phase']
         if action in ('start','next','skip','submit','settings'):
             require(host,'Only the host can control the dive.')
+        if action=='lookup':
+            require(phase=='answer','The answer window is closed.')
+            require(d.get('round')==r['round'],'The question changed.')
+            return answer_matches(QUESTIONS[r['deck'][r['round']]][1],str(d.get('answer',''))[:100])
         if action=='settings':
             require(phase in ('lobby','end'),'Settings can only change between dives.');set_settings(r,d.get('settings'))
         elif action=='start':
